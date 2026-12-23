@@ -1,0 +1,53 @@
+name: Auto Unzip and Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and unzip project
+        run: |
+          mkdir -p extracted
+          if [ -f "AutoPasteFloat_GitHub_APK.zip" ]; then
+            ZIP_FILE="AutoPasteFloat_GitHub_APK.zip"
+          else
+            ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          fi
+          echo "Unzipping: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d extracted
+
+      - name: Locate Android project root
+        id: find_project
+        run: |
+          SETTINGS_FILE=$(find extracted -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Detected project directory: $PROJECT_DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle -p "${{ steps.find_project.outputs.dir }}" assembleDebug --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoPasteFloat-APK
+          path: "${{ steps.find_project.outputs.dir }}/app/build/outputs/apk/debug/*.apk"
